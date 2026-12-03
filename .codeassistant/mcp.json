@@ -1,0 +1,23 @@
+{
+	"mcpServers": {
+		"mcp-example": {
+			"command": "uv",
+			"args": [
+				"run",
+				"--directory",
+				"/absolute/path/to/mcp-example",
+				"python",
+				"-m",
+				"mcp_example"
+			],
+			"env": {
+				"HTTP_TIMEOUT": "15",
+				"CACHE_TTL": "600",
+				"LOG_LEVEL": "INFO"
+			},
+			"disabled": false,
+			"alwaysAllow": [],
+			"disabledTools": []
+		}
+	}
+}
