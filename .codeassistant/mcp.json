@@ -1,12 +1,8 @@
 {
 	"mcpServers": {
 		"mcp-example": {
-			"command": "uv",
+			"command": "/Users/student/Desktop/mcp-example/.venv/bin/python",
 			"args": [
-				"run",
-				"--directory",
-				"/absolute/path/to/mcp-example",
-				"python",
 				"-m",
 				"mcp_example"
 			],

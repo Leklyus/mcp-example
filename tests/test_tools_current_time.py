@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import json
-
 import httpx
 import pytest
 import respx
@@ -32,14 +30,13 @@ def test_format_utc_offset(seconds: int, expected: str) -> None:
 @pytest.mark.asyncio
 async def test_iana_timezone_needs_no_network() -> None:
     with respx.mock as mock:
-        raw = await get_current_time("Europe/Moscow")
+        result = await get_current_time("Europe/Moscow")
         calls = len(mock.calls)
 
-    payload = json.loads(raw)
     assert calls == 0
-    assert payload["timezone"] == "Europe/Moscow"
-    assert payload["utc_offset"] == "+03:00"
-    assert payload["datetime"].endswith("+03:00")
+    assert result.timezone == "Europe/Moscow"
+    assert result.utc_offset == "+03:00"
+    assert result.datetime.endswith("+03:00")
 
 
 @pytest.mark.asyncio
@@ -54,12 +51,11 @@ async def test_city_is_resolved_to_timezone(fixture_loader) -> None:
             )
         )
 
-        raw = await get_current_time("Berlin")
+        result = await get_current_time("Berlin")
 
-    payload = json.loads(raw)
-    assert payload["timezone"] == "Europe/Berlin"
-    assert payload["utc_offset"] == "+01:00"
-    assert payload["datetime"].endswith("+01:00")
+    assert result.timezone == "Europe/Berlin"
+    assert result.utc_offset == "+01:00"
+    assert result.datetime.endswith("+01:00")
 
 
 @pytest.mark.asyncio

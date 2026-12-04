@@ -28,6 +28,23 @@ def _format_arguments(func: Callable[..., Any], args: tuple[Any, ...], kwargs: d
     return ", ".join(f"{name}={value!r}" for name, value in bound.arguments.items())
 
 
+def _response_size(result: Any) -> int | str:
+    """Оценить размер ответа инструмента для лога.
+
+    Обработчики возвращают Pydantic-модель, поэтому размер считаем по её
+    JSON-представлению; для строк — по длине строки.
+    """
+
+    if isinstance(result, str):
+        return len(result)
+
+    dump_json = getattr(result, "model_dump_json", None)
+    if callable(dump_json):
+        return len(dump_json())
+
+    return "unknown"
+
+
 def log_tool_call(func: F) -> F:
     """Обернуть инструмент логированием входа, результата и ошибок.
 
@@ -58,7 +75,7 @@ def log_tool_call(func: F) -> F:
         logger.info(
             "tool %s completed, response size %s chars",
             func.__name__,
-            len(result) if isinstance(result, str) else "unknown",
+            _response_size(result),
         )
         return result
 

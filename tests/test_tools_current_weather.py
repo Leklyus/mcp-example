@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-import json
-
 import httpx
 import pytest
 import respx
 
 from mcp_example.errors import CityNotFoundError, InvalidArgumentError
+from mcp_example.models import CurrentWeather
 from mcp_example.tools.current_weather import get_current_weather
 
 GEO_URL = "https://geocoding-api.open-meteo.com/v1/search"
@@ -27,14 +26,14 @@ async def test_returns_expected_json(fixture_loader) -> None:
             )
         )
 
-        raw = await get_current_weather("Berlin")
+        result = await get_current_weather("Berlin")
 
-    assert json.loads(raw) == {
-        "city": "Berlin",
-        "temp_c": 2.4,
-        "wind_kmh": 11.5,
-        "condition": "Overcast",
-    }
+    assert result == CurrentWeather(
+        city="Berlin",
+        temp_c=2.4,
+        wind_kmh=11.5,
+        condition="Overcast",
+    )
 
 
 @pytest.mark.asyncio

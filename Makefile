@@ -1,7 +1,10 @@
-.PHONY: install run test lint format smoke clean
+.PHONY: install lock run test lint format smoke clean
 
 install:
 	uv sync --extra dev
+
+lock:
+	uv lock
 
 run:
 	uv run python -m mcp_example

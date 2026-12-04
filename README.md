@@ -28,6 +28,14 @@ docs/                  # архитектура, контракты, приме�
 uv sync --extra dev
 ```
 
+Точные версии зависимостей зафиксированы в `uv.lock`. Для воспроизводимого окружения
+используйте `--frozen` (не будет обновлять lock), а для пересборки lock — `uv lock`:
+
+```bash
+uv sync --extra dev --frozen   # установить строго по uv.lock
+uv lock                        # пересобрать uv.lock из pyproject.toml
+```
+
 Или через `venv` и `pip`:
 
 ```bash

@@ -49,6 +49,13 @@
 {"timezone": "Europe/Moscow", "datetime": "2026-12-02T06:53:00+03:00", "utc_offset": "+03:00"}
 ```
 
+## Формат ответа
+
+Обработчики инструментов возвращают Pydantic-модели (`CurrentWeather`, `DailyForecast`,
+`CurrentTime`). FastMCP сам формирует MCP-ответ: `structuredContent` с полями модели и
+текстовый блок `content` с тем же JSON. Ручная сериализация через `model_dump_json()`
+в коде не используется.
+
 ## Ошибки
 
 Все инструменты при ошибке возвращают `isError: true` и текст:

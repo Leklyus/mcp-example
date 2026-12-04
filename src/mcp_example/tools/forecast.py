@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from ..config import get_settings
 from ..errors import InvalidArgumentError
 from ..logging_utils import log_tool_call
+from ..models import DailyForecast
 from .common import build_forecast_client, resolve_city
 
 if TYPE_CHECKING:
@@ -22,12 +23,15 @@ MIN_DAYS = 1
 MAX_DAYS = 16
 
 
-async def get_forecast(city: str, days: int = 3) -> str:
+async def get_forecast(city: str, days: int = 3) -> DailyForecast:
     """Вернуть прогноз погоды для города на заданное число дней.
 
     Args:
         city: Название города.
         days: Количество дней прогноза от 1 до 16, по умолчанию 3.
+
+    Returns:
+        DailyForecast: Pydantic-модель со списком дней прогноза.
     """
 
     if days < MIN_DAYS or days > MAX_DAYS:
@@ -37,8 +41,7 @@ async def get_forecast(city: str, days: int = 3) -> str:
 
     settings = get_settings()
     location = await resolve_city(city, settings)
-    forecast = await build_forecast_client(settings).daily(location, days)
-    return forecast.model_dump_json()
+    return await build_forecast_client(settings).daily(location, days)
 
 
 def register(mcp: FastMCP) -> None:

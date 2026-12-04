@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 from ..config import get_settings
 from ..logging_utils import log_tool_call
+from ..models import CurrentWeather
 from .common import build_forecast_client, resolve_city
 
 if TYPE_CHECKING:
@@ -18,17 +19,19 @@ TOOL_DESCRIPTION = (
 )
 
 
-async def get_current_weather(city: str) -> str:
+async def get_current_weather(city: str) -> CurrentWeather:
     """Вернуть текущую погоду для указанного города.
 
     Args:
         city: Название города, например "Moscow" или "Берлин".
+
+    Returns:
+        CurrentWeather: Pydantic-модель с температурой, ветром и условиями.
     """
 
     settings = get_settings()
     location = await resolve_city(city, settings)
-    weather = await build_forecast_client(settings).current(location)
-    return weather.model_dump_json()
+    return await build_forecast_client(settings).current(location)
 
 
 def register(mcp: FastMCP) -> None:

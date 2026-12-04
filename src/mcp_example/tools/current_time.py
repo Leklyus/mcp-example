@@ -33,11 +33,14 @@ def format_utc_offset(seconds: int) -> str:
     return f"{sign}{hours:02d}:{minutes:02d}"
 
 
-async def get_current_time(timezone: str) -> str:
+async def get_current_time(timezone: str) -> CurrentTime:
     """Вернуть текущее время для часового пояса или города.
 
     Args:
         timezone: IANA-часовой пояс, например "Europe/Moscow", или город.
+
+    Returns:
+        CurrentTime: Pydantic-модель с зоной, локальным временем и смещением.
     """
 
     settings = get_settings()
@@ -60,12 +63,11 @@ async def get_current_time(timezone: str) -> str:
         offset = local_dt.utcoffset()
         offset_seconds = int(offset.total_seconds()) if offset is not None else 0
 
-    result = CurrentTime(
+    return CurrentTime(
         timezone=tz_name,
         datetime=local_dt.isoformat(timespec="seconds"),
         utc_offset=format_utc_offset(offset_seconds),
     )
-    return result.model_dump_json()
 
 
 def register(mcp: FastMCP) -> None:

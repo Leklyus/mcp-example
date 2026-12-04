@@ -34,6 +34,7 @@
 ```
 mcp-example/
 ├── pyproject.toml                  # метаданные пакета, зависимости, entry point, настройки ruff/pytest
+├── uv.lock                         # lock-файл uv: точные версии всех зависимостей для воспроизводимости
 ├── README.md                       # описание, установка, запуск, подключение к SourceCraft
 ├── LICENSE                         # лицензия проекта
 ├── .gitignore                      # .venv, __pycache__, .pytest_cache, .env
@@ -108,7 +109,7 @@ mcp-example/
 
 Общие правила для всех инструментов:
 - входные модели — pydantic с `Field(description=...)`, чтобы FastMCP сгенерировал JSON Schema;
-- возврат — `list[TextContent]` с компактным JSON без лишних обёрток;
+- возврат — Pydantic-модель ответа (`CurrentWeather`, `DailyForecast`, `CurrentTime`); FastMCP сам формирует `structuredContent` и текстовый блок;
 - ошибки — `isError: true` и текст вида `City not found: <name>` или `Upstream API error: <status>`;
 - никаких `print()` в stdout: stdout занят JSON-RPC, логи идут только в stderr.
 
@@ -145,6 +146,7 @@ flowchart TD
 - Dev: `pytest`, `pytest-asyncio`, `respx` для мока httpx, `ruff`, опционально `mypy`.
 - Сборка: `hatchling`, layout `src/`, Python ≥ 3.10 из-за `zoneinfo` и современного синтаксиса типов.
 - Запуск: `python -m mcp_example` или `mcp-example`; транспорт только `stdio`.
+- Воспроизводимость: `uv.lock` фиксирует точные версии всех зависимостей (включая `dev`); установка — `uv sync --extra dev --frozen`.
 
 ### 8. Подключение к Агенту SourceCraft Code Assistant
 
@@ -170,6 +172,25 @@ flowchart TD
 ```
 
 Альтернатива без `uv`: `"command": "python"` и `"args": ["-m", "mcp_example"]` при активированном venv.
+
+#### Пошаговая инструкция подключения (5 шагов)
+
+1. Установить зависимости в корне репозитория: `uv sync --extra dev`
+   (или `python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"`).
+2. Открыть в SourceCraft Code Assistant панель **MCP Servers** (иконка MCP в боковой
+   панели) и нажать кнопку с шестерёнкой **Edit MCP Settings** — либо выполнить
+   команду палитры `SourceCraft: MCP Servers` → **Edit MCP Settings**. Откроется файл
+   конфигурации.
+3. Точное расположение конфигурации в SourceCraft (расширение
+   `yandex-cloud.sourcecraft-code-assist`, текущая версия `0.11.175`):
+   - macOS: `~/Library/Application Support/Code/User/globalStorage/yandex-cloud.sourcecraft-code-assist/settings/mcp_settings.json`
+   - Linux: `~/.config/Code/User/globalStorage/yandex-cloud.sourcecraft-code-assist/settings/mcp_settings.json`
+   - Windows: `%APPDATA%\Code\User\globalStorage\yandex-cloud.sourcecraft-code-assist\settings\mcp_settings.json`
+4. Вставить блок `mcpServers` из `docs/mcp-settings.example.json`, заменив
+   `/absolute/path/to/mcp-example` на абсолютный путь к репозиторию, и сохранить файл.
+5. Вернуться в панель **MCP Servers**, нажать **Restart** у сервера `mcp-example` и
+   убедиться, что доступны инструменты `get_current_weather`, `get_forecast`,
+   `get_current_time`.
 
 ### 9. Порядок реализации
 
@@ -199,11 +220,12 @@ flowchart TD
 
 | Что именно | Файл и диапазон строк |
 | --- | --- |
-| Декоратор `log_tool_call` (обёртка входа/результата/ошибок) | `src/mcp_example/logging_utils.py:31–65` |
+| Декоратор `log_tool_call` (обёртка входа/результата/ошибок) | `src/mcp_example/logging_utils.py:48–82` |
 | Формирование аргументов вызова `name=value` для лога | `src/mcp_example/logging_utils.py:20–28` |
-| Лог «вызов начат» (INFO) | `src/mcp_example/logging_utils.py:41–45` |
-| Лог «вызов завершился ошибкой» (ERROR) | `src/mcp_example/logging_utils.py:49–56` |
-| Лог «вызов завершён» + размер ответа (INFO) | `src/mcp_example/logging_utils.py:58–62` |
+| Размер ответа для лога: `model_dump_json()` для Pydantic-модели, `len()` для строки | `src/mcp_example/logging_utils.py:31–45` |
+| Лог «вызов начат» (INFO) | `src/mcp_example/logging_utils.py:58–62` |
+| Лог «вызов завершился ошибкой» (ERROR) | `src/mcp_example/logging_utils.py:67–73` |
+| Лог «вызов завершён» + размер ответа (INFO) | `src/mcp_example/logging_utils.py:75–79` |
 | Подключение обработчика `stderr` + уровень логирования | `src/mcp_example/server.py:17–28` |
 | Вывод логов сервера на экран в smoke-скрипте (поток-читатель `stderr`) | `scripts/smoke_stdio.py:44–58`, запуск — `scripts/smoke_stdio.py:75`, допечатка остатков — `scripts/smoke_stdio.py:127–136` |
 
@@ -211,8 +233,8 @@ flowchart TD
 
 | Что именно | Файл и диапазон строк |
 | --- | --- |
-| Реализация инструмента (геокод → запрос текущей погоды → JSON) | `src/mcp_example/tools/current_weather.py:21–31` |
-| Регистрация в FastMCP и навешивание `log_tool_call` | `src/mcp_example/tools/current_weather.py:34–39` |
+| Реализация инструмента (геокод → запрос текущей погоды → `CurrentWeather`) | `src/mcp_example/tools/current_weather.py:22–34` |
+| Регистрация в FastMCP и навешивание `log_tool_call` | `src/mcp_example/tools/current_weather.py:37–42` |
 | Общий resolver `city → Location` (валидация, кеш, геокодер) | `src/mcp_example/tools/common.py:45–66` |
 
 Пример вывода (реальный запуск, `city='Moscow'`):
@@ -227,9 +249,9 @@ flowchart TD
 
 | Что именно | Файл и диапазон строк |
 | --- | --- |
-| Реализация инструмента (прогноз на N дней → JSON) | `src/mcp_example/tools/forecast.py:25–41` |
-| Валидация `days` в диапазоне 1..16 (границы — `forecast.py:21–22`) | `src/mcp_example/tools/forecast.py:33–36` |
-| Регистрация в FastMCP и навешивание `log_tool_call` | `src/mcp_example/tools/forecast.py:44–49` |
+| Реализация инструмента (прогноз на N дней → `DailyForecast`) | `src/mcp_example/tools/forecast.py:26–44` |
+| Валидация `days` в диапазоне 1..16 (границы — `forecast.py:22–23`) | `src/mcp_example/tools/forecast.py:37–40` |
+| Регистрация в FastMCP и навешивание `log_tool_call` | `src/mcp_example/tools/forecast.py:47–52` |
 
 Пример вывода (реальный запуск, `city='Moscow', days=3`):
 
@@ -243,17 +265,17 @@ flowchart TD
 
 | Что именно | Файл и диапазон строк |
 | --- | --- |
-| Реализация инструмента (IANA-зона или город → локальное время → JSON) | `src/mcp_example/tools/current_time.py:36–68` |
+| Реализация инструмента (IANA-зона или город → локальное время → `CurrentTime`) | `src/mcp_example/tools/current_time.py:36–70` |
 | Форматирование смещения `±HH:MM` | `src/mcp_example/tools/current_time.py:26–33` |
 | Определение пояса по городу (геокод) или по IANA-имени | `src/mcp_example/tools/common.py:69–89` |
-| Регистрация в FastMCP и навешивание `log_tool_call` | `src/mcp_example/tools/current_time.py:71–76` |
+| Регистрация в FastMCP и навешивание `log_tool_call` | `src/mcp_example/tools/current_time.py:73–78` |
 
 Пример вывода (реальный запуск через stdio smoke-тест, `timezone='Europe/Moscow'`):
 
 ```
 [server] 2026-12-02 07:54:50,629 INFO mcp_example.tools: tool get_current_time called with timezone='Europe/Moscow'
 [server] 2026-12-02 07:54:50,630 INFO mcp_example.tools: tool get_current_time completed, response size 89 chars
-tools/call: {"jsonrpc": "2.0", "id": 3, "result": {"content": [{"type": "text", "text": "{\"timezone\":\"Europe/Moscow\",\"datetime\":\"2026-12-02T07:54:50+03:00\",\"utc_offset\":\"+03:00\"}"}], "isError": false}}
+tools/call: {"jsonrpc": "2.0", "id": 3, "result": {"content": [{"type": "text", "text": "{\n  \"timezone\": \"Europe/Moscow\",\n  \"datetime\": \"2026-12-04T06:56:54+03:00\",\n  \"utc_offset\": \"+03:00\"\n}"}], "structuredContent": {"timezone": "Europe/Moscow", "datetime": "2026-12-04T06:56:54+03:00", "utc_offset": "+03:00"}, "isError": false}}
 ```
 
 ## 3. Контракт формата результата инструмента
@@ -265,7 +287,7 @@ tools/call: {"jsonrpc": "2.0", "id": 3, "result": {"content": [{"type": "text", 
 | Машинный контракт `get_current_weather` (поля `city`, `temp_c`, `wind_kmh`, `condition`) | `src/mcp_example/models.py:18–24` |
 | Машинный контракт `get_forecast` (`city`, `days[].date/temp_min/temp_max`) | `src/mcp_example/models.py:27–39` |
 | Машинный контракт `get_current_time` (`timezone`, `datetime`, `utc_offset`) | `src/mcp_example/models.py:49–54` |
-| Сериализация ответа в компактный JSON (`model_dump_json()`) | `current_weather.py:31`, `forecast.py:41`, `current_time.py:68` |
+| Возврат Pydantic-модели из обработчиков (`CurrentWeather`/`DailyForecast`/`CurrentTime`); FastMCP формирует `structuredContent` | `current_weather.py:34`, `forecast.py:44`, `current_time.py:66–70` |
 | Типизированные исключения, превращаемые в `isError: true` | `src/mcp_example/errors.py:10–23` |
 | Краткая таблица контрактов в README | `README.md:6–12` |
 | Раздел README про логирование вызовов и `LOG_LEVEL` | `README.md:57–68` |
@@ -293,91 +315,91 @@ tools/call: {"jsonrpc": "2.0", "id": 3, "result": {"content": [{"type": "text", 
 Добавь логирование команд обращения к серверу на экран.
 ## Result 5
 Реализация логирования добавлена в код.
+## Prompt 6
+Добавь в файл REPORT.md инструкцию подключения mcp сервера  в 2–5 шагов с точным расположением конфигурации в SourceCraft
+## Result 6
+В файл REPORT.md добавлена инструкция подключения. MCP сервера.
+## Prompt 7
+Сейчас обработчики возвращают строку model_dump_json(), и MCP-ответ содержит JSON внутри текстового блока. Сделай так, чтобы обработчики возвращаи Pydantic-модель. 
+## Result 7
+Обработчики сервера возвращают Pydantic-модель.
+## Prompt 8
+Сейчас зависимости заданы диапазонами версий, для воспроизводимости окружения добавь в проект lock-файл.
+## Result 8
+В проект добавлен lock-файл.
+
 # Тестовые запросы
 ## Prompt 1
-Какая погода?
+Какая погода в Москве?
+### Ожидаемый инструмент
+get_current_weather
 ## Result 1
-Город не указан, поэтому взял Москву (ваш часовой пояс Europe/Moscow).
+![Вызов get_current_weather](docs/screenshots/Xnip2026-12-04_07-51-13.jpg)
 
-Сейчас в Москве: −4,7 °C, ветер 3,2 км/ч, пасмурно (Overcast)\
-**Log:**\
-PYTHONPATH=src .venv/bin/python -c "
-import asyncio
-from mcp_example.server import configure_logging
-from mcp_example.tools.current_weather import get_current_weather
-from mcp_example.tools.forecast import get_forecast
 
-configure_logging('INFO')
-print(asyncio.run(get_current_weather('Moscow')))
-print(asyncio.run(get_forecast('Moscow', 3)))
-" 2>&1
+Погода в Москве сейчас:
+🌡️ Температура: −5,9 °C
+💨 Ветер: 4,9 км/ч
+🌨️ Условия: небольшой снег (Slight snow fall)
+На улице морозно и идёт небольшой снег — стоит одеться тепло.
 ## Prompt 2
 Что с погодой в Казани?
+### Ожидаемый инструмент
+get_current_weather
 ## Result 2
-В Казани сейчас −5,2 °C, ветер 4,5 км/ч, пасмурно (Overcast).\
-**Log:**\
-PYTHONPATH=src .venv/bin/python -c "
-import asyncio
-from mcp_example.server import configure_logging
-from mcp_example.logging_utils import log_tool_call
-from mcp_example.tools.current_weather import get_current_weather
-from mcp_example.tools.forecast import get_forecast
-
-configure_logging('INFO')
-print(asyncio.run(log_tool_call(get_current_weather)('Kazan')))
-print(asyncio.run(log_tool_call(get_forecast)('Kazan', 3)))
-" 2>&1
-
-
-2026-12-02 07:27:03,533 INFO mcp_example.tools: tool get_current_weather called with city='Kazan'
-2026-12-02 07:27:04,137 INFO mcp_example.tools: tool get_current_weather completed, response size 69 chars
-2026-12-02 07:27:04,139 INFO mcp_example.tools: tool get_forecast called with city='Kazan', days=3
-2026-12-02 07:27:04,391 INFO mcp_example.tools: tool get_forecast completed, response size 188 chars
-{"city":"Казань","temp_c":-5.2,"wind_kmh":4.5,"condition":"Overcast"}
-{"city":"Казань","days":[{"date":"2026-12-02","temp_min":-5.4,"temp_max":-3.5},{"date":"2026-12-03","temp_min":-5.9,"temp_max":-4.1},{"date":"2026-12-04","temp_min":-7.2,"temp_max":-5.6}]}
+![Вызов get_current_weather](docs/screenshots/Xnip2026-12-04_07-55-32.jpg)
+Погода в Казани сейчас:
+Температура: −5.2 °C
+Ветер: 9.0 км/ч
+Условия: облачно (Overcast)
+Данные получены через MCP-инструмент get_current_weather.
 
 ## Prompt 3
 Скажи сколько времени?
+### Ожидаемый инструмент
+get_current_time
 ## Result 3
-Сейчас 07:27:51 (MSK) — 2026-12-02T07:27:51+03:00, это 04:27:51 UTC.\
-**Log:**\
-2PYTHONPATH=src .venv/bin/python -c "
-PYTHONPATH=src .venv/bin/python -c "
-from mcp_example.server import configure_logging
-from mcp_example.logging_utils import log_tool_call
-from mcp_example.tools.current_time import get_current_time
+![Вызов get_current_time](docs/screenshots/Xnip2026-12-04_07-58-01.jpg)
+Текущее время по московскому часовому поясу (Europe/Moscow, UTC+3):
 
-configure_logging('INFO')
-print(asyncio.run(log_tool_call(get_current_time)('Europe/Moscow')))
-" 2>&1
-
-
-2026-12-02 07:27:51,364 INFO mcp_example.tools: tool get_current_time called with timezone='Europe/Moscow'
-2026-12-02 07:27:51,365 INFO mcp_example.tools: tool get_current_time completed, response size 89 chars
-{"timezone":"Europe/Moscow","datetime":"2026-12-02T07:27:51+03:00","utc_offset":"+03:00"}
+07:57 — 4 декабря 2026 года
+ISO 8601: 2026-12-04T07:57:40+03:00
+Данные получены через MCP-инструмент get_current_time.
 ## Promtp 4
-Почему зимой идет снег?
+Расскажи погоду на неделю в Сызрани
+### Ожидаемый инструмент
+Данные получены через MCP-инструмент get_forecast.
+
 ## Result 4
-Тестовый MCP серевер не вызывался.
-Ответ:
-Снег зимой — это следствие того, как влага в атмосфере переходит в твёрдую фазу при отрицательных температурах.
+![Вызов get_forecast](docs/screenshots/Xnip2026-12-04_08-01-27.jpg)
+Прогноз погоды в Сызрани на неделю (4–10 декабря 2026):
 
-1. Испарение и подъём влаги. Вода с поверхности суши и океанов испаряется, тёплый влажный воздух поднимается вверх. С высотой давление падает, воздух расширяется и охлаждается — примерно на 6,5 °C на каждый километр.
+Дата	Мин. температура	Макс. температура
+04.12.2026	−7.2 °C	−4.6 °C
+05.12.2026	−11.7 °C	−7.2 °C
+06.12.2026	−12.4 °C	−7.6 °C
+07.12.2026	−10.0 °C	−7.3 °C
+08.12.2026	−8.6 °C	−6.7 °C
+09.12.2026	−11.8 °C	−7.4 °C
+10.12.2026	−10.9 °C	−7.2 °C
+В целом неделя морозная: днём от −4.6 °C до −7.6 °C, ночью от −8.6 °C до −12.4 °C. Самый холодный день — 6 декабря.
 
-2. Конденсация и кристаллизация. На высоте 2–5 км температура обычно ниже −10…−20 °C. Водяной пар там перенасыщен и оседает на мельчайших частицах — пыли, пыльце, кристаллах льда. Так зарождаются ледяные кристаллы. Дальше влага не конденсируется в капли, а сразу намерзает на кристалл — это называется сублимацией или осаждением пара.
-
-3. Рост снежинки. Кристалл растёт в шести направлениях, потому что так устроена кристаллическая решётка льда. Форма зависит от температуры и влажности: при −2 °C — пластинки, при −5 °C — иглы, при −15 °C — классические звёздочки. По пути снежинка слипается с другими — так образуются хлопья.
-
-4. Почему снег не тает по дороге. Ключевой фактор — профиль температуры по всей толще воздуха, а не только у земли. Если на всём пути от облака до поверхности температура ниже 0 °C, снежинка долетает intact. Если по пути есть слой выше нуля, снег подтаивает и может выпасть мокрым снегом или дождём; если тёплый слой тонкий, а у земли мороз — получается ледяной дождь.
-
-5. Почему именно зимой. Зимой солнечный угол низкий, световой день короткий, земля и нижние слои атмосферы мало прогреваются, поэтому нулевая изотерма опускается к поверхности. Плюс холодный воздух удерживает меньше водяного пара, но даже небольшого его количества достаточно: при −10 °C в кубометре воздуха может быть 2–3 г воды, и этого хватает на снегопад.
-
-6. Не только зимой. Снег может выпадать и весной, и осенью, и даже летом в горах — всё определяется температурой воздуха по высоте, а не календарём. У земли снег способен идти и при +1…+2 °C, если нижележащий воздух сухой: часть снежинки испаряется и охлаждает окружающий воздух.
-
-Если вернуться к нашему серверу, погодный код Open-Meteo 71, 73, 75, 77, 85, 86 как раз соответствует снегу — он переводится в текст в weather_codes.py, поэтому инструмент get_current_weather() покажет Slight snow fall или Heavy snow fall, когда в городе идёт снег.
+Данные получены через MCP-инструмент get_forecast.
 ## Prompt 5
-Приведи пример поиска файлов в терминале MacOs.
+Приведи пример поиска файлов в терминале MacOs через find.
+### Ожидаемый инструмент
+Тестовый MCP серевер не вызывался.
 ## Result 5
+![Без вызова MCP сервера](docs/screenshots/Xnip2026-12-04_08-05-00.jpg)
 Тестовый MCP серевер не вызывался.
 
-find . -name "*.json" -print0 | tar -czf json_backup.tgz --null -T -
+Поиск файлов в macOS через find
+Синтаксис: find <где искать> <условия> <действия>
+
+Базовые примеры
+
+ Все файлы в текущем каталоге и подкаталогах
+find .
+
+ Только файлы (не директории) с расширением .py
+find . -type f -name "*.py"
